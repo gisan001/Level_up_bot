@@ -1,0 +1,18 @@
+services:
+  - type: web
+    name: gisan-level-up-bot
+    runtime: docker
+    plan: starter          # $7/mo, always-on. change to `free` for sleep-after-idle
+    region: singapore      # closest to your players
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /login
+    envVars:
+      - key: BOT_PASSWORD
+        sync: false        # set in dashboard after first deploy
+      - key: SECRET_KEY
+        generateValue: true
+      - key: PORT
+        value: "14146"
+      - key: PYTHONUNBUFFERED
+        value: "1"
+    autoDeploy: true
