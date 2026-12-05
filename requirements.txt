@@ -1,7 +1,7 @@
 httpx[http2]==0.27.2
 pycryptodome==3.20.0
 protobuf==4.25.3
-protobuf-decoder==0.1.1
+protobuf-decoder==0.1.0
 google-play-scraper==1.2.7
 flask==3.0.3
 werkzeug==3.0.3
