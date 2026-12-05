@@ -64,52 +64,69 @@ def get_status():
 
 @app.route('/api/control', methods=['POST'])
 def control_account():
-    data = request.json or {}
-    uid = str(data.get("uid"))
-    action = data.get("action")
-    if uid and action in ("run", "pause", "stop"):
-        with bot_state.lock:
-            if uid not in bot_state.accounts: bot_state.accounts[uid] = {}
-            bot_state.accounts[uid]["control"] = action
-        bot_state.log(f"Account {uid} set to {action.upper()}", "warning")
-        return jsonify({"success": True})
-    return jsonify({"success": False, "error": "Invalid request"}), 400
+    try:
+        data = request.json or request.form.to_dict() or {}
+        uid = str(data.get("uid", ""))
+        action = data.get("action", "")
+        if uid and action in ("run", "pause", "stop"):
+            with bot_state.lock:
+                if uid not in bot_state.accounts: bot_state.accounts[uid] = {}
+                bot_state.accounts[uid]["control"] = action
+            bot_state.log(f"Account {uid} set to {action.upper()}", "warning")
+            return jsonify({"success": True, "status": "success"})
+    except Exception as e:
+        pass
+    return jsonify({"success": False, "status": "error", "error": "Invalid request"}), 400
 
 @app.route('/api/add', methods=['POST'])
 @app.route('/api/save', methods=['POST'])
 @app.route('/api/account/add', methods=['POST'])
+@app.route('/api/start', methods=['POST'])
 def add_account():
-    data = request.json or {}
-    uid = data.get("uid")
-    password = data.get("password")
-    if not uid or not password:
-        return jsonify({"success": False, "error": "UID and Password required"}), 400
-    
-    accounts = []
-    if os.path.exists(ACCOUNTS_FILE):
-        try:
-            with open(ACCOUNTS_FILE, 'r') as f: accounts = json.load(f)
-        except Exception: pass
+    try:
+        if request.is_json:
+            data = request.get_json() or {}
+        elif request.form:
+            data = request.form.to_dict()
+        else:
+            data = request.get_json(force=True, silent=True) or {}
             
-    accounts.append({"uid": int(uid) if str(uid).isdigit() else uid, "password": password})
-    
-    with open(ACCOUNTS_FILE, 'w') as f: json.dump(accounts, f, indent=2)
-    
-    bot_state.log(f"Account {uid} saved. Restart the service to apply.", "success")
-    return jsonify({"success": True, "message": "Account saved! Restart service to start."})
+        uid = str(data.get("uid", data.get("account", ""))).strip()
+        password = str(data.get("password", data.get("pass", ""))).strip()
+        
+        if not uid or not password:
+            return jsonify({"success": False, "status": "error", "error": f"Missing UID/Password. Data: {data}"}), 400
+            
+        accounts = []
+        if os.path.exists(ACCOUNTS_FILE):
+            try:
+                with open(ACCOUNTS_FILE, 'r') as f: 
+                    accounts = json.load(f)
+            except Exception: pass
+                
+        accounts.append({"uid": int(uid) if uid.isdigit() else uid, "password": password})
+        
+        with open(ACCOUNTS_FILE, 'w') as f: 
+            json.dump(accounts, f, indent=2)
+        
+        bot_state.log(f"Account {uid} saved successfully.", "success")
+        return jsonify({"success": True, "status": "success", "message": "Account saved!"})
+    except Exception as e:
+        return jsonify({"success": False, "status": "error", "error": str(e)}), 500
 
 @app.route('/api/remove', methods=['POST'])
 @app.route('/api/delete', methods=['POST'])
 def remove_account():
-    data = request.json or {}
-    uid = str(data.get("uid"))
-    if os.path.exists(ACCOUNTS_FILE):
-        try:
+    try:
+        data = request.json or request.form.to_dict() or {}
+        uid = str(data.get("uid", ""))
+        if uid and os.path.exists(ACCOUNTS_FILE):
             with open(ACCOUNTS_FILE, 'r') as f: accounts = json.load(f)
             accounts = [a for a in accounts if str(a.get("uid")) != uid]
             with open(ACCOUNTS_FILE, 'w') as f: json.dump(accounts, f, indent=2)
-        except Exception: pass
-    return jsonify({"success": True})
+        return jsonify({"success": True, "status": "success"})
+    except Exception as e:
+        return jsonify({"success": False, "error": str(e)}), 500
 
 def start_web_dashboard(host="127.0.0.1", port=14147):
     socketio.run(app, host=host, port=port, allow_unsafe_werkzeug=True)
