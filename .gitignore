@@ -1,0 +1,14 @@
+__pycache__/
+*.pyc
+*.pyo
+.venv/
+venv/
+.env
+token_cache.json
+devices.json
+account_status.json
+bot_settings.json
+completed_accounts.json
+accounts.json
+*.log
+.DS_Store
