@@ -1,5 +1,5 @@
 import os, sys, threading, time, httpx
-from flask import Flask, request, session, redirect, url_for, render_template_string, send_from_directory
+from flask import Flask, request, session, redirect, url_for, render_template_string, send_from_directory, jsonify
 
 PASSWORD = os.environ.get("BOT_PASSWORD", "gisan2026")
 SECRET = os.environ.get("SECRET_KEY", "gisan_secret_key_123456789")
@@ -72,7 +72,10 @@ def _start_dashboard():
 @app.route("/<path:path>", methods=["GET", "POST"])
 def dashboard(path):
     if not session.get("auth"):
+        if request.path.startswith('/api/'):
+            return jsonify({"success": False, "error": "Unauthorized"}), 401
         return redirect(url_for("login"))
+        
     target = f"http://127.0.0.1:14147/{path}"
     try:
         headers = {k: v for k, v in request.headers.items() if k.lower() not in ('host', 'content-length')}
@@ -81,11 +84,14 @@ def dashboard(path):
             r = httpx.post(target, content=request.get_data(), headers=headers, timeout=15)
         else:
             r = httpx.get(target, headers=headers, timeout=15)
-    except Exception as e:
-        return f"Dashboard unreachable: {e}", 502
+            
+        res_headers = {k: v for k, v in r.headers.items() if k.lower() not in ('content-length', 'transfer-encoding', 'content-encoding')}
+        return r.content, r.status_code, res_headers
         
-    res_headers = {k: v for k, v in r.headers.items() if k.lower() not in ('content-length', 'transfer-encoding', 'content-encoding')}
-    return r.content, r.status_code, res_headers
+    except Exception as e:
+        if request.path.startswith('/api/'):
+            return jsonify({"success": False, "error": f"Proxy Error: {e}"}), 502
+        return f"Dashboard unreachable: {e}", 502
 
 def _start_bot():
     try:
