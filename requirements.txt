@@ -5,4 +5,5 @@ protobuf-decoder==0.1.1
 google-play-scraper==1.2.7
 flask==3.0.3
 werkzeug==3.0.3
-gunicorn==22.0.0
+flask-socketio
+eventlet
