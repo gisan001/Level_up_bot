@@ -1,16 +1,17 @@
-import os, sys, threading, asyncio, time
+import os
+import sys
+import threading
+import time
+import httpx
 from flask import Flask, request, session, redirect, url_for, render_template_string, send_from_directory
-from werkzeug.middleware.proxy_fix import ProxyFix
 
-PASSWORD = os.environ.get("BOT_PASSWORD", "gisan2026")
-SECRET = os.environ.get("SECRET_KEY", "change-me-please-32-bytes-min")
+PASSWORD = os.environ.get("BOT_PASSWORD", "gisan")
+SECRET = os.environ.get("SECRET_KEY", "gisan_secret_key_123456789")
 HOST = os.environ.get("WEB_HOST", "0.0.0.0")
 PORT = int(os.environ.get("PORT", "14146"))
-DASHBOARD_INTERNAL = "http://127.0.0.1:14146"
 
 app = Flask(__name__, static_folder="static", template_folder="templates")
 app.secret_key = SECRET
-app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
 
 LOGIN_HTML = """
 <!doctype html><html><head><meta charset="utf-8">
@@ -71,38 +72,36 @@ def logout():
 def favicon():
     return send_from_directory(os.path.join(os.path.dirname(__file__), "static"), "gisan.ico")
 
-# Dashboard proxied behind the login — but the dashboard_server runs on a different
-# internal port. We start it in a thread and forward authed requests to it.
 def _start_dashboard():
-    from dashboard_server import start_web_dashboard
-    start_web_dashboard(host="127.0.0.1", port=14147)
+    try:
+        from dashboard_server import start_web_dashboard
+        start_web_dashboard(host="127.0.0.1", port=14147)
+    except Exception as e:
+        print(f"[DASHBOARD ERROR] {e}", flush=True)
 
 @app.route("/", defaults={"path": ""}, methods=["GET", "POST"])
 @app.route("/<path:path>", methods=["GET", "POST"])
-def gate(path):
+def dashboard(path):
     if not session.get("auth"):
         return redirect(url_for("login"))
-    import httpx
     target = f"http://127.0.0.1:14147/{path}"
     try:
         if request.method == "POST":
-            r = httpx.post(target, content=request.get_data(),
-                           headers={k:v for k,v in request.headers if k.lower() not in ("host",)},
-                           params=request.args, timeout=15)
+            r = httpx.post(target, content=request.get_data(), timeout=15)
         else:
-            r = httpx.get(target, params=request.args, timeout=15)
+            r = httpx.get(target, timeout=15)
     except Exception as e:
         return f"Dashboard unreachable: {e}", 502
-    return r.content, r.status_code, [(k, v) for k, v in r.headers.items()
-                                      if k.lower() not in ("content-length", "transfer-encoding", "content-encoding")]
+    return r.content, r.status_code
 
 def _start_bot():
-    # Your original bot main loop — import and run it here.
-    # Whatever app.py's __main__ block does, call that function.
-    from app import main as bot_main   # if you haven't already, wrap app.py bottom in `def main(): ...`
-    asyncio.run(bot_main())
+    try:
+        from app import main as bot_main
+        bot_main()
+    except Exception as e:
+        print(f"[BOT ERROR] {e}", flush=True)
 
 if __name__ == "__main__":
     threading.Thread(target=_start_dashboard, daemon=True).start()
     threading.Thread(target=_start_bot, daemon=True).start()
-    app.run(host=HOST, port=PORT, threaded=True)
+    app.run(host=HOST, port=PORT, threaded=True, use_reloader=False)
