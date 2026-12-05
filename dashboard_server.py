@@ -74,14 +74,16 @@ def control_account():
                 bot_state.accounts[uid]["control"] = action
             bot_state.log(f"Account {uid} set to {action.upper()}", "warning")
             return jsonify({"success": True, "status": "success"})
-    except Exception as e:
-        pass
+    except Exception: pass
     return jsonify({"success": False, "status": "error", "error": "Invalid request"}), 400
 
+# Ekdom catch-all routes, jate frontend jei endpoint ei hit koruk, JSON e response jabe
 @app.route('/api/add', methods=['POST'])
 @app.route('/api/save', methods=['POST'])
 @app.route('/api/account/add', methods=['POST'])
 @app.route('/api/start', methods=['POST'])
+@app.route('/api/save-file', methods=['POST'])
+@app.route('/api/save_accounts', methods=['POST'])
 def add_account():
     try:
         if request.is_json:
@@ -90,6 +92,18 @@ def add_account():
             data = request.form.to_dict()
         else:
             data = request.get_json(force=True, silent=True) or {}
+            
+        # Handle raw file content save if frontend sends text
+        raw_content = ""
+        if 'content' in data:
+            raw_content = data['content']
+            try:
+                accounts = json.loads(raw_content)
+                with open(ACCOUNTS_FILE, 'w') as f: f.write(raw_content)
+                bot_state.log("Accounts file saved manually.", "success")
+                return jsonify({"success": True, "status": "success", "message": "File saved!"})
+            except Exception as e:
+                return jsonify({"success": False, "status": "error", "error": str(e)}), 400
             
         uid = str(data.get("uid", data.get("account", ""))).strip()
         password = str(data.get("password", data.get("pass", ""))).strip()
@@ -127,6 +141,11 @@ def remove_account():
         return jsonify({"success": True, "status": "success"})
     except Exception as e:
         return jsonify({"success": False, "error": str(e)}), 500
+
+# Fallback for any unhandled /api/ route
+@app.route('/api/<path:path>', methods=['GET', 'POST'])
+def api_fallback(path):
+    return jsonify({"success": False, "error": f"API route /{path} not found"}), 404
 
 def start_web_dashboard(host="127.0.0.1", port=14147):
     socketio.run(app, host=host, port=port, allow_unsafe_werkzeug=True)
